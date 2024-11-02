@@ -1,0 +1,6 @@
+[submodule "extra_packages/dxl_msgs"]
+	path = extra_packages/dxl_msgs
+	url = git@git-st.inf.tu-dresden.de:robotics/mmp/dxl_msgs.git
+[submodule "lib/micro_ros_platformio"]
+	path = lib/micro_ros_platformio
+	url = git@github.com:micro-ROS/micro_ros_platformio.git

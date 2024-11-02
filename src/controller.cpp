@@ -1,0 +1,277 @@
+#include "controller.hpp"
+#include <rcl/error_handling.h>
+#include <rosidl_runtime_c/primitives_sequence_functions.h>
+#include <rosidl_runtime_c/string_functions.h>
+
+Controller::Controller() {
+  current_op_mode = OP_POSITION;
+  motor_limits[PAN_ID] = { 90.f, 270.f };
+  motor_limits[TILT_ID] = { 152.f, 300.f };
+}
+
+void Controller::default_motor_config(const uint8_t dxl_id) {
+  const bool communication_status = dxl.ping(dxl_id);
+  if (communication_status) {
+    // Turn off torque when configuring items in EEPROM area
+    dxl.torqueOff(dxl_id);
+    dxl.setOperatingMode(dxl_id, OP_POSITION);
+    dxl.torqueOn(dxl_id);
+  } else {
+    MotorLogger logger{&log_msg};
+    logger.assign_fields();
+    RCSOFTCHECK(rcl_publish(&log_publisher, &log_msg, NULL));
+    error_loop();
+  }
+}
+
+void Controller::dxl_setup() {
+  // Set Port baudrate to 57600bps. This has to match with DYNAMIXEL baudrate.
+  dxl.begin(57600);
+  // Set Port Protocol Version. This has to match with DYNAMIXEL protocol version.
+  dxl.setPortProtocolVersion(DXL_PROTOCOL_VERSION);
+
+  default_motor_config(PAN_ID);
+  default_motor_config(TILT_ID);
+}
+
+void Controller::rclc_init() {
+  allocator = rcl_get_default_allocator();
+
+  // create init_options
+  RCCHECK(rclc_support_init(&support, 0, nullptr, &allocator));
+
+  // create node
+  RCCHECK(rclc_node_init_default(&node, "pan_tilt_node", "", &support));
+}
+
+void Controller::init_led() {
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, HIGH);
+  delay(2000);
+}
+
+void Controller::create_service() {
+  RCCHECK(rclc_service_init_default(
+    &service,
+    &node,
+    ROSIDL_GET_SRV_TYPE_SUPPORT(dxl_pos_msgs, srv, OpMode),
+    "/operating_mode"
+  ));
+}
+
+void Controller::subscriber_setup() {
+  // TODO Probably not needed
+  rosidl_runtime_c__String__Sequence__init(&cmd_msg.joint_names, NUM_MOTORS);
+  // rosidl_runtime_c__float32__Sequence__init(&cmd_msg.current, NUM_MOTORS);
+  // rosidl_runtime_c__float32__Sequence__init(&cmd_msg.position, NUM_MOTORS);
+  // rosidl_runtime_c__float32__Sequence__init(&cmd_msg.velocity, NUM_MOTORS);
+
+  RCCHECK(rclc_subscription_init_default(
+    &subscriber,
+    &node,
+    ROSIDL_GET_MSG_TYPE_SUPPORT(trajectory_msgs, msg, JointTrajectory),
+    "/ros2_pan_tilt_controller/joint_trajectory"
+  ));
+}
+
+void Controller::log_pub_setup() const
+{
+  rosidl_runtime_c__String__init(&log_msg.file);
+  rosidl_runtime_c__String__init(&log_msg.function);
+  rosidl_runtime_c__String__init(&log_msg.msg);
+  rosidl_runtime_c__String__init(&log_msg.name);
+  
+  RCCHECK(rclc_publisher_init_default(
+    &log_publisher,
+    &node,
+    ROSIDL_GET_MSG_TYPE_SUPPORT(rcl_interfaces, msg, Log),
+    "/rosout"
+  ));
+}
+
+void Controller::state_pub_setup() const
+{
+  rosidl_runtime_c__uint8__Sequence__init(&state_msg.id, NUM_MOTORS);
+  rosidl_runtime_c__float32__Sequence__init(&state_msg.current, NUM_MOTORS);
+  rosidl_runtime_c__float32__Sequence__init(&state_msg.position, NUM_MOTORS);
+  rosidl_runtime_c__float32__Sequence__init(&state_msg.pwm, NUM_MOTORS);
+  rosidl_runtime_c__float32__Sequence__init(&state_msg.velocity, NUM_MOTORS);
+
+  RCCHECK(rclc_publisher_init_default(
+    &state_publisher,
+    &node,
+    ROSIDL_GET_MSG_TYPE_SUPPORT(dxl_pos_msgs, msg, DynamixelState),
+    "/dynamixel_state"
+  ));
+}
+
+void Controller::create_timer() {
+  RCCHECK(rclc_timer_init_default(
+    &timer,
+    &support,
+    RCL_MS_TO_NS(500),
+    reinterpret_cast<rcl_timer_callback_t>(&Controller::timer_callback)
+    ));
+}
+
+void Controller::init_executor() {
+  RCCHECK(rclc_executor_init(&executor, &support.context, 3, &allocator));
+  RCCHECK(rclc_executor_add_subscription(&executor, &subscriber, &cmd_msg, &subscription_callback, ON_NEW_DATA));
+  RCCHECK(rclc_executor_add_service(&executor, &service, &mode_req, &mode_res, service_callback));
+  RCCHECK(rclc_executor_add_timer(&executor, &timer));
+}
+
+void Controller::stop_motor(const uint8_t id) {
+  dxl.setGoalVelocity(id, ZERO, UNIT_RPM);
+}
+
+bool Controller::is_limit_exceeded(const uint8_t id, const float vel) {
+  const float cur_pos = dxl.getPresentPosition(id, UNIT_DEGREE);
+  const MotorLimits limits_for_motor = motor_limits[id];
+
+  const bool lower_lim_exceeded = cur_pos <= limits_for_motor.lower;
+  const bool upper_lim_exceeded = cur_pos >= limits_for_motor.upper;
+
+  return (lower_lim_exceeded && vel < ZERO) || (upper_lim_exceeded && vel > ZERO);
+}
+
+void Controller::stop_if_limits_exceeded() {
+  for (uint8_t id = PAN_ID; id <= TILT_ID; ++id) {
+    if (is_limit_exceeded(id, dxl.getPresentVelocity(id, UNIT_RPM))) {
+      stop_motor(id);
+    }
+  }
+}
+
+void Controller::timer_callback(const rcl_timer_t* timer, const int64_t last_call_time) {
+  RCLC_UNUSED(last_call_time);
+  if (timer != nullptr) {
+    stop_if_limits_exceeded();
+    set_state_values(PAN_ID);
+    set_state_values(TILT_ID);
+    RCSOFTCHECK(rcl_publish(&state_publisher, &state_msg, nullptr));
+  }
+}
+
+void Controller::handle_velocity_command(const rosidl_runtime_c__String__Sequence& ids, const rosidl_runtime_c__double__Sequence& velocities) {
+  for (int index = 0; index < NUM_MOTORS; ++index) {
+    const uint8_t id = extract_id_from_string_sequence(ids, index);
+    const auto vel = static_cast<float>(velocities.data[index]);
+
+    if (is_limit_exceeded(id, vel)) {
+      stop_motor(id);
+      continue;
+    }
+
+    dxl.setGoalVelocity(id, vel, UNIT_RPM);
+  }
+}
+
+float Controller::convert_to_degrees(const float radians)
+{
+  return (radians * 180) / M_PI;
+}
+
+uint8_t Controller::extract_id_from_string_sequence(const rosidl_runtime_c__String__Sequence& ids, const uint8_t index)
+{
+  return ids.data[index].data[0];
+}
+
+void Controller::handle_position_command(const rosidl_runtime_c__String__Sequence& ids, const rosidl_runtime_c__double__Sequence& positions) {
+  for (uint8_t index = 0; index < NUM_MOTORS; ++index) {
+    uint8_t id = extract_id_from_string_sequence(ids, index);
+    const auto pos = static_cast<float>(positions.data[index]);
+
+    float pos_degrees = convert_to_degrees(pos);
+
+    const MotorLimits limits_for_motor = motor_limits[id];
+
+    if (pos_degrees < limits_for_motor.lower) {
+      pos_degrees = limits_for_motor.lower;
+    } else if (pos_degrees > limits_for_motor.upper) {
+      pos_degrees = limits_for_motor.upper;
+    }
+
+    dxl.setGoalPosition(id, pos_degrees, UNIT_DEGREE);
+  }
+}
+
+void Controller::subscription_callback(const void* msgin) {
+  const auto* cmd_msg = static_cast<const DynamixelCmdMsg*>(msgin);
+  const rosidl_runtime_c__String__Sequence ids = cmd_msg->joint_names;
+  cmd_msg->points.data[0].positions.data[0];
+
+  // rosidl_runtime_c__uint8__Sequence ids = cmd_msg->id;
+  const rosidl_runtime_c__double__Sequence currents = cmd_msg->points.data[0].effort;
+  const rosidl_runtime_c__double__Sequence positions = cmd_msg->points.data[0].positions;
+  const rosidl_runtime_c__double__Sequence velocities = cmd_msg->points.data[0].velocities;
+
+  // TODO Check if message values are actually filled.
+  if (current_op_mode == OP_VELOCITY) {
+    handle_velocity_command(ids, velocities);
+    return;
+  }
+  if (current_op_mode == OP_POSITION) {
+    handle_position_command(ids, positions);
+    return;
+  }
+  if (current_op_mode == OP_EXTENDED_POSITION) {
+    for (uint8_t index = 0; index < NUM_MOTORS; ++index) {
+      // TODO Do something here.
+    }
+    return;
+  }
+  if (current_op_mode == OP_PWM) {
+    for (uint8_t index = 0; index < NUM_MOTORS; ++index) {
+      dxl.setGoalPWM(extract_id_from_string_sequence(ids, index), currents.data[index], UNIT_PERCENT);
+    }
+  }
+}
+
+void Controller::service_callback(const void* req, void* res) {
+  const auto* req_in = (OpModeRequest*) req;
+  auto* res_in = static_cast<OpModeResponse*>(res);
+
+  const uint8_t mode = req_in->mode;
+  const bool pan_success = set_op_mode(PAN_ID, mode);
+  const bool tilt_success = set_op_mode(TILT_ID, mode);
+  const bool success = pan_success && tilt_success;
+
+  if (success) {
+    current_op_mode = mode;
+  }
+
+  res_in->success = success;
+  res_in->new_mode = current_op_mode;
+}
+
+void Controller::set_state_values(const uint8_t id) {
+  const int index = id == PAN_ID ? 0 : 1;
+
+  state_msg.id.data[index] = id;
+  state_msg.current.data[index] = dxl.getPresentCurrent(id, UNIT_MILLI_AMPERE);
+  state_msg.position.data[index] = dxl.getPresentPosition(id, UNIT_DEGREE);
+  state_msg.pwm.data[index] = dxl.getPresentPWM(id, UNIT_PERCENT);
+  state_msg.velocity.data[index] = dxl.getPresentVelocity(id, UNIT_RPM);
+}
+
+bool Controller::set_op_mode(const uint8_t dxl_id, const uint8_t op_mode) {
+  bool result = false;
+
+  if (op_mode == OP_CURRENT || op_mode == OP_CURRENT_BASED_POSITION) {
+    OpModeLogger logger{&log_msg};
+    logger.assign_fields();
+    RCSOFTCHECK(rcl_publish(&log_publisher, &log_msg, nullptr));
+  }
+
+  const bool torque_off = dxl.torqueOff(dxl_id);
+  const bool op_mode_changed = dxl.setOperatingMode(dxl_id, op_mode);
+  const bool torque_on = dxl.torqueOn(dxl_id);
+
+  result = torque_off && op_mode_changed && torque_on;
+  return result;
+}
+
+void Controller::spin() {
+  RCCHECK(rclc_executor_spin_some(&executor, RCL_MS_TO_NS(100)));
+}
