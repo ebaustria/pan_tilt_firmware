@@ -7,10 +7,10 @@
 #include <rclc/executor.h>
 #include <map>
 
-// #include <dxl_pos_msgs/msg/dynamixel_cmd.h>
+// #include <dxl_msgs/msg/dynamixel_cmd.h>
 #include <trajectory_msgs/msg/joint_trajectory.h>
-#include <dxl_pos_msgs/msg/dynamixel_state.h>
-#include <dxl_pos_msgs/srv/op_mode.h>
+#include <dxl_msgs/msg/dynamixel_state.h>
+#include <dxl_msgs/srv/op_mode.h>
 #include <rcl_interfaces/msg/log.h>
 
 #include <DynamixelShield.h>
@@ -39,9 +39,9 @@ struct MotorLimits {
 
 typedef std::map<uint8_t, MotorLimits> LimitsMap;
 typedef trajectory_msgs__msg__JointTrajectory DynamixelCmdMsg;
-typedef dxl_pos_msgs__msg__DynamixelState DynamixelStateMsg;
-typedef dxl_pos_msgs__srv__OpMode_Response OpModeResponse;
-typedef dxl_pos_msgs__srv__OpMode_Request OpModeRequest;
+typedef dxl_msgs__msg__DynamixelState DynamixelStateMsg;
+typedef dxl_msgs__srv__OpMode_Response OpModeResponse;
+typedef dxl_msgs__srv__OpMode_Request OpModeRequest;
 typedef rcl_interfaces__msg__Log LogMsg;
 
 using namespace ControlTableItem;
@@ -89,9 +89,9 @@ private:
   static DynamixelStateMsg state_msg;
   static constexpr float DXL_PROTOCOL_VERSION = 2.0;
   static constexpr float ZERO = 0.f;
-  static const uint8_t PAN_ID = 1;
-  static const uint8_t TILT_ID = 2;
-  static const size_t NUM_MOTORS = 2;
+  static constexpr uint8_t PAN_ID = 1;
+  static constexpr uint8_t TILT_ID = 2;
+  static constexpr size_t NUM_MOTORS = 2;
   static uint8_t current_op_mode;
   static DynamixelShield dxl;
   static LimitsMap motor_limits;

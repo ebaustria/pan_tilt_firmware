@@ -19,7 +19,7 @@ void Controller::default_motor_config(const uint8_t dxl_id) {
   } else {
     MotorLogger logger{&log_msg};
     logger.assign_fields();
-    RCSOFTCHECK(rcl_publish(&log_publisher, &log_msg, NULL));
+    RCSOFTCHECK(rcl_publish(&log_publisher, &log_msg, nullptr));
     error_loop();
   }
 }
@@ -54,7 +54,7 @@ void Controller::create_service() {
   RCCHECK(rclc_service_init_default(
     &service,
     &node,
-    ROSIDL_GET_SRV_TYPE_SUPPORT(dxl_pos_msgs, srv, OpMode),
+    ROSIDL_GET_SRV_TYPE_SUPPORT(dxl_msgs, srv, OpMode),
     "/operating_mode"
   ));
 }
@@ -100,7 +100,7 @@ void Controller::state_pub_setup() const
   RCCHECK(rclc_publisher_init_default(
     &state_publisher,
     &node,
-    ROSIDL_GET_MSG_TYPE_SUPPORT(dxl_pos_msgs, msg, DynamixelState),
+    ROSIDL_GET_MSG_TYPE_SUPPORT(dxl_msgs, msg, DynamixelState),
     "/dynamixel_state"
   ));
 }
