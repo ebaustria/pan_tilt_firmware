@@ -3,7 +3,8 @@
 
 #include "error_logger.hpp"
 
-class MotorLogger final : public ErrorLogger {
+class MotorLogger final : public ErrorLogger
+{
 public:
   explicit MotorLogger(rcl_interfaces__msg__Log* msg);
   void assign_level() override;
@@ -13,4 +14,4 @@ public:
   void assign_msg() override;
 };
 
-#endif //MOTOR_LOG_BUILDER_HPP
+#endif // MOTOR_LOG_BUILDER_HPP

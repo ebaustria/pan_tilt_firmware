@@ -14,7 +14,9 @@ LimitsMap Controller::motor_limits;
 
 Controller controller;
 
-void setup() {
+void
+setup()
+{
   // For Uno, Nano, Mini, and Mega, use UART port of DYNAMIXEL Shield to debug.
   DEBUG_SERIAL.begin(115200);
   set_microros_serial_transports(Serial);
@@ -30,7 +32,9 @@ void setup() {
   Controller::init_led();
 }
 
-void loop() {
+void
+loop()
+{
   // put your main code here, to run repeatedly:
   delay(100);
   controller.spin();

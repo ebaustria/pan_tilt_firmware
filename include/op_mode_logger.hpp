@@ -3,7 +3,8 @@
 
 #include "error_logger.hpp"
 
-class OpModeLogger final : public ErrorLogger {
+class OpModeLogger final : public ErrorLogger
+{
 public:
   explicit OpModeLogger(rcl_interfaces__msg__Log* msg);
   void assign_level() override;
@@ -13,4 +14,4 @@ public:
   void assign_msg() override;
 };
 
-#endif //OP_MODE_LOGGER_HPP
+#endif // OP_MODE_LOGGER_HPP

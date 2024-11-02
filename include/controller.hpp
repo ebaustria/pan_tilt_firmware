@@ -1,38 +1,50 @@
 #ifndef CONTROLLER_HPP
 #define CONTROLLER_HPP
 
+#include <map>
 #include <micro_ros_platformio.h>
 #include <rcl/rcl.h>
-#include <rclc/rclc.h>
 #include <rclc/executor.h>
-#include <map>
+#include <rclc/rclc.h>
 
 // #include <dxl_msgs/msg/dynamixel_cmd.h>
-#include <trajectory_msgs/msg/joint_trajectory.h>
 #include <dxl_msgs/msg/dynamixel_state.h>
 #include <dxl_msgs/srv/op_mode.h>
 #include <rcl_interfaces/msg/log.h>
+#include <trajectory_msgs/msg/joint_trajectory.h>
 
-#include <DynamixelShield.h>
-#include <Dynamixel2Arduino.h>
 #include "error_handling.hpp"
 #include "motor_logger.hpp"
 #include "op_mode_logger.hpp"
+#include <Dynamixel2Arduino.h>
+#include <DynamixelShield.h>
 
 #if defined(ARDUINO_AVR_UNO) || defined(ARDUINO_AVR_MEGA2560)
-  #include <SoftwareSerial.h>
-  SoftwareSerial soft_serial(7, 8); // DYNAMIXELShield UART RX/TX
-  #define DEBUG_SERIAL soft_serial
+#include <SoftwareSerial.h>
+SoftwareSerial soft_serial(7, 8); // DYNAMIXELShield UART RX/TX
+#define DEBUG_SERIAL soft_serial
 #elif defined(ARDUINO_SAM_DUE) || defined(ARDUINO_SAM_ZERO)
-  #define DEBUG_SERIAL SerialUSB    
+#define DEBUG_SERIAL SerialUSB
 #else
-  #define DEBUG_SERIAL Serial
+#define DEBUG_SERIAL Serial
 #endif
 
-#define RCCHECK(fn) { rcl_ret_t temp_rc = fn; if ((temp_rc != RCL_RET_OK)) { error_loop(); }}
-#define RCSOFTCHECK(fn) { rcl_ret_t temp_rc = fn; if ((temp_rc != RCL_RET_OK)) {}}
+#define RCCHECK(fn)                                                            \
+  {                                                                            \
+    rcl_ret_t temp_rc = fn;                                                    \
+    if ((temp_rc != RCL_RET_OK)) {                                             \
+      error_loop();                                                            \
+    }                                                                          \
+  }
+#define RCSOFTCHECK(fn)                                                        \
+  {                                                                            \
+    rcl_ret_t temp_rc = fn;                                                    \
+    if ((temp_rc != RCL_RET_OK)) {                                             \
+    }                                                                          \
+  }
 
-struct MotorLimits {
+struct MotorLimits
+{
   float lower;
   float upper;
 };
@@ -46,7 +58,8 @@ typedef rcl_interfaces__msg__Log LogMsg;
 
 using namespace ControlTableItem;
 
-class Controller {
+class Controller
+{
 public:
   Controller();
   static void default_motor_config(uint8_t dxl_id);
@@ -63,15 +76,22 @@ public:
   static void stop_motor(uint8_t id);
   static bool is_limit_exceeded(uint8_t id, float vel);
   static void stop_if_limits_exceeded();
-  static void handle_velocity_command(const rosidl_runtime_c__String__Sequence& ids, const rosidl_runtime_c__double__Sequence& velocities);
-  static void handle_position_command(const rosidl_runtime_c__String__Sequence& ids, const rosidl_runtime_c__double__Sequence& positions);
+  static void handle_velocity_command(
+    const rosidl_runtime_c__String__Sequence& ids,
+    const rosidl_runtime_c__double__Sequence& velocities);
+  static void handle_position_command(
+    const rosidl_runtime_c__String__Sequence& ids,
+    const rosidl_runtime_c__double__Sequence& positions);
   static void timer_callback(const rcl_timer_t* timer, int64_t last_call_time);
   static void subscription_callback(const void* msgin);
   static void service_callback(const void* req, void* res);
   static void set_state_values(uint8_t id);
   static bool set_op_mode(uint8_t dxl_id, uint8_t op_mode);
   static float convert_to_degrees(float radians);
-  static uint8_t extract_id_from_string_sequence(const rosidl_runtime_c__String__Sequence& ids, uint8_t index);
+  static uint8_t extract_id_from_string_sequence(
+    const rosidl_runtime_c__String__Sequence& ids,
+    uint8_t index);
+
 private:
   rcl_subscription_t subscriber;
   static rcl_publisher_t state_publisher;
@@ -97,4 +117,4 @@ private:
   static LimitsMap motor_limits;
 };
 
-#endif //CONTROLLER_HPP
+#endif // CONTROLLER_HPP

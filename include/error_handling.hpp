@@ -3,6 +3,7 @@
 
 #include <Dynamixel2Arduino.h>
 
-void error_loop();
+void
+error_loop();
 
-#endif //ERROR_HANDLING_HPP
+#endif // ERROR_HANDLING_HPP
