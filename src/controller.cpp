@@ -104,11 +104,11 @@ Controller::log_pub_setup() const
 void
 Controller::state_pub_setup() const
 {
-  rosidl_runtime_c__uint8__Sequence__init(&state_msg.id, NUM_MOTORS);
-  rosidl_runtime_c__float32__Sequence__init(&state_msg.current, NUM_MOTORS);
-  rosidl_runtime_c__float32__Sequence__init(&state_msg.position, NUM_MOTORS);
-  rosidl_runtime_c__float32__Sequence__init(&state_msg.pwm, NUM_MOTORS);
-  rosidl_runtime_c__float32__Sequence__init(&state_msg.velocity, NUM_MOTORS);
+  rosidl_runtime_c__String__init(&state_msg.header.frame_id);
+  rosidl_runtime_c__String__Sequence__init(&state_msg.name, NUM_MOTORS);
+  rosidl_runtime_c__double__Sequence__init(&state_msg.effort, NUM_MOTORS);
+  rosidl_runtime_c__double__Sequence__init(&state_msg.position, NUM_MOTORS);
+  rosidl_runtime_c__double__Sequence__init(&state_msg.velocity, NUM_MOTORS);
 
   RCCHECK(rclc_publisher_init_default(
     &state_publisher,
@@ -204,6 +204,12 @@ Controller::convert_to_degrees(const float radians)
   return (radians * 180) / M_PI;
 }
 
+double
+Controller::convert_to_radians(const float degrees)
+{
+  return degrees * M_PI / 180;
+}
+
 uint8_t
 Controller::extract_id_from_string_sequence(
   const rosidl_runtime_c__String__Sequence& ids,
@@ -240,7 +246,6 @@ Controller::subscription_callback(const void* msgin)
 {
   const auto* cmd_msg = static_cast<const DynamixelCmdMsg*>(msgin);
   const rosidl_runtime_c__String__Sequence ids = cmd_msg->joint_names;
-  cmd_msg->points.data[0].positions.data[0];
 
   // rosidl_runtime_c__uint8__Sequence ids = cmd_msg->id;
   const rosidl_runtime_c__double__Sequence currents =
@@ -298,10 +303,18 @@ Controller::set_state_values(const uint8_t id)
 {
   const int index = id == PAN_ID ? 0 : 1;
 
-  state_msg.id.data[index] = id;
-  state_msg.current.data[index] = dxl.getPresentCurrent(id, UNIT_MILLI_AMPERE);
-  state_msg.position.data[index] = dxl.getPresentPosition(id, UNIT_DEGREE);
-  state_msg.pwm.data[index] = dxl.getPresentPWM(id, UNIT_PERCENT);
+  const auto frame_id = "base_link";
+
+  rosidl_runtime_c__String__assign(&state_msg.header.frame_id, frame_id);
+
+  char buffer[4];
+  snprintf(buffer, sizeof(buffer), "%u", id);
+
+  rosidl_runtime_c__String__assign(&state_msg.name.data[index], buffer);
+
+  const float pos = dxl.getPresentPosition(id, UNIT_DEGREE);
+  state_msg.position.data[index] = convert_to_radians(pos);
+  // TODO Which unit does MoveIt expect?
   state_msg.velocity.data[index] = dxl.getPresentVelocity(id, UNIT_RPM);
 }
 

@@ -12,6 +12,7 @@
 #include <dxl_msgs/srv/op_mode.h>
 #include <rcl_interfaces/msg/log.h>
 #include <trajectory_msgs/msg/joint_trajectory.h>
+#include <sensor_msgs/msg/joint_state.h>
 
 #include "error_handling.hpp"
 #include "motor_logger.hpp"
@@ -51,7 +52,7 @@ struct MotorLimits
 
 typedef std::map<uint8_t, MotorLimits> LimitsMap;
 typedef trajectory_msgs__msg__JointTrajectory DynamixelCmdMsg;
-typedef dxl_msgs__msg__DynamixelState DynamixelStateMsg;
+typedef sensor_msgs__msg__JointState DynamixelStateMsg;
 typedef dxl_msgs__srv__OpMode_Response OpModeResponse;
 typedef dxl_msgs__srv__OpMode_Request OpModeRequest;
 typedef rcl_interfaces__msg__Log LogMsg;
@@ -88,6 +89,7 @@ public:
   static void set_state_values(uint8_t id);
   static bool set_op_mode(uint8_t dxl_id, uint8_t op_mode);
   static float convert_to_degrees(float radians);
+  static double convert_to_radians(float degrees);
   static uint8_t extract_id_from_string_sequence(
     const rosidl_runtime_c__String__Sequence& ids,
     uint8_t index);
