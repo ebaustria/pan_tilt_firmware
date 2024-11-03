@@ -1,4 +1,6 @@
 #include "error_logger.hpp"
+#include <rmw_microros/rmw_microros.h>
+#include <rosidl_runtime_c/string_functions.h>
 
 ErrorLogger::ErrorLogger(rcl_interfaces__msg__Log* msg)
   : log_msg{ msg }

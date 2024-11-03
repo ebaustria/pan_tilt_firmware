@@ -1,4 +1,7 @@
 #include "controller.hpp"
+#include "error_handling.hpp"
+#include "motor_logger.hpp"
+#include "op_mode_logger.hpp"
 #include <rcl/error_handling.h>
 #include <rosidl_runtime_c/primitives_sequence_functions.h>
 #include <rosidl_runtime_c/string_functions.h>
@@ -113,8 +116,8 @@ Controller::state_pub_setup() const
   RCCHECK(rclc_publisher_init_default(
     &state_publisher,
     &node,
-    ROSIDL_GET_MSG_TYPE_SUPPORT(dxl_msgs, msg, DynamixelState),
-    "/dynamixel_state"));
+    ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, JointState),
+    "/joint_states"));
 }
 
 void
@@ -123,7 +126,7 @@ Controller::create_timer()
   RCCHECK(rclc_timer_init_default(
     &timer,
     &support,
-    RCL_MS_TO_NS(500),
+    RCL_MS_TO_NS(300),
     reinterpret_cast<rcl_timer_callback_t>(&Controller::timer_callback)));
 }
 
@@ -247,7 +250,6 @@ Controller::subscription_callback(const void* msgin)
   const auto* cmd_msg = static_cast<const DynamixelCmdMsg*>(msgin);
   const rosidl_runtime_c__String__Sequence ids = cmd_msg->joint_names;
 
-  // rosidl_runtime_c__uint8__Sequence ids = cmd_msg->id;
   const rosidl_runtime_c__double__Sequence currents =
     cmd_msg->points.data[0].effort;
   const rosidl_runtime_c__double__Sequence positions =
@@ -272,9 +274,9 @@ Controller::subscription_callback(const void* msgin)
   }
   if (current_op_mode == OP_PWM) {
     for (uint8_t index = 0; index < NUM_MOTORS; ++index) {
-      dxl.setGoalPWM(extract_id_from_string_sequence(ids, index),
-                     currents.data[index],
-                     UNIT_PERCENT);
+      const auto cur = static_cast<float>(currents.data[index]);
+      dxl.setGoalPWM(
+        extract_id_from_string_sequence(ids, index), cur, UNIT_PERCENT);
     }
   }
 }

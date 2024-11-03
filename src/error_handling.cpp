@@ -1,4 +1,5 @@
 #include "error_handling.hpp"
+#include <Dynamixel2Arduino.h>
 
 [[noreturn]] void
 error_loop()

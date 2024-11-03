@@ -7,16 +7,11 @@
 #include <rclc/executor.h>
 #include <rclc/rclc.h>
 
-// #include <dxl_msgs/msg/dynamixel_cmd.h>
-#include <dxl_msgs/msg/dynamixel_state.h>
 #include <dxl_msgs/srv/op_mode.h>
 #include <rcl_interfaces/msg/log.h>
-#include <trajectory_msgs/msg/joint_trajectory.h>
 #include <sensor_msgs/msg/joint_state.h>
+#include <trajectory_msgs/msg/joint_trajectory.h>
 
-#include "error_handling.hpp"
-#include "motor_logger.hpp"
-#include "op_mode_logger.hpp"
 #include <Dynamixel2Arduino.h>
 #include <DynamixelShield.h>
 

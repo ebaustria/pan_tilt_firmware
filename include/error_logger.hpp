@@ -2,8 +2,6 @@
 #define LOG_MESSAGE_BUILDER_HPP
 
 #include <rcl_interfaces/msg/log.h>
-#include <rmw_microros/rmw_microros.h>
-#include <rosidl_runtime_c/string_functions.h>
 
 class ErrorLogger
 {

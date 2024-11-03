@@ -1,4 +1,5 @@
 #include "op_mode_logger.hpp"
+#include <rosidl_runtime_c/string_functions.h>
 
 OpModeLogger::OpModeLogger(rcl_interfaces__msg__Log* msg)
   : ErrorLogger{ msg }

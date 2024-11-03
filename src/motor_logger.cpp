@@ -1,4 +1,5 @@
 #include "motor_logger.hpp"
+#include <rosidl_runtime_c/string_functions.h>
 
 MotorLogger::MotorLogger(rcl_interfaces__msg__Log* msg)
   : ErrorLogger{ msg }
