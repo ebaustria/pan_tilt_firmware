@@ -73,20 +73,20 @@ public:
   static bool is_limit_exceeded(uint8_t id, float vel);
   static void stop_if_limits_exceeded();
   static void handle_velocity_command(
-    const rosidl_runtime_c__String__Sequence& ids,
+    const rosidl_runtime_c__String__Sequence& joint_names,
     const rosidl_runtime_c__double__Sequence& velocities);
   static void handle_position_command(
-    const rosidl_runtime_c__String__Sequence& ids,
+    const rosidl_runtime_c__String__Sequence& joint_names,
     const rosidl_runtime_c__double__Sequence& positions);
   static void timer_callback(const rcl_timer_t* timer, int64_t last_call_time);
   static void subscription_callback(const void* msgin);
   static void service_callback(const void* req, void* res);
   static void set_state_values(uint8_t id);
   static bool set_op_mode(uint8_t dxl_id, uint8_t op_mode);
-  static float convert_to_degrees(float radians);
+  static double convert_to_degrees(double radians);
   static double convert_to_radians(float degrees);
   static uint8_t extract_id_from_string_sequence(
-    const rosidl_runtime_c__String__Sequence& ids,
+    const rosidl_runtime_c__String__Sequence& joint_names,
     uint8_t index);
 
 private:

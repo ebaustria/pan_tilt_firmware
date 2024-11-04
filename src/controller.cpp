@@ -185,11 +185,11 @@ Controller::timer_callback(const rcl_timer_t* timer,
 
 void
 Controller::handle_velocity_command(
-  const rosidl_runtime_c__String__Sequence& ids,
+  const rosidl_runtime_c__String__Sequence& joint_names,
   const rosidl_runtime_c__double__Sequence& velocities)
 {
-  for (int index = 0; index < NUM_MOTORS; ++index) {
-    const uint8_t id = extract_id_from_string_sequence(ids, index);
+  for (size_t index = 0; index < NUM_MOTORS; ++index) {
+    const uint8_t id = extract_id_from_string_sequence(joint_names, index);
     const auto vel = static_cast<float>(velocities.data[index]);
 
     if (is_limit_exceeded(id, vel)) {
@@ -201,10 +201,10 @@ Controller::handle_velocity_command(
   }
 }
 
-float
-Controller::convert_to_degrees(const float radians)
+double
+Controller::convert_to_degrees(const double radians)
 {
-  return (radians * 180) / M_PI;
+  return radians * 180 / M_PI;
 }
 
 double
@@ -215,22 +215,26 @@ Controller::convert_to_radians(const float degrees)
 
 uint8_t
 Controller::extract_id_from_string_sequence(
-  const rosidl_runtime_c__String__Sequence& ids,
+  const rosidl_runtime_c__String__Sequence& joint_names,
   const uint8_t index)
 {
-  return ids.data[index].data[0];
+  // strcmp( argc[i], "&") == 0
+  if (strcmp(joint_names.data[index].data, "pan_joint") == 0) {
+    return PAN_ID;
+  }
+  return TILT_ID;
 }
 
 void
 Controller::handle_position_command(
-  const rosidl_runtime_c__String__Sequence& ids,
+  const rosidl_runtime_c__String__Sequence& joint_names,
   const rosidl_runtime_c__double__Sequence& positions)
 {
   for (uint8_t index = 0; index < NUM_MOTORS; ++index) {
-    uint8_t id = extract_id_from_string_sequence(ids, index);
-    const auto pos = static_cast<float>(positions.data[index]);
+    uint8_t id = extract_id_from_string_sequence(joint_names, index);
+    const double pos = positions.data[index];
 
-    float pos_degrees = convert_to_degrees(pos);
+    auto pos_degrees = static_cast<float>(convert_to_degrees(pos));
 
     const MotorLimits limits_for_motor = motor_limits[id];
 
@@ -248,7 +252,7 @@ void
 Controller::subscription_callback(const void* msgin)
 {
   const auto* cmd_msg = static_cast<const DynamixelCmdMsg*>(msgin);
-  const rosidl_runtime_c__String__Sequence ids = cmd_msg->joint_names;
+  const rosidl_runtime_c__String__Sequence joint_names = cmd_msg->joint_names;
 
   const rosidl_runtime_c__double__Sequence currents =
     cmd_msg->points.data[0].effort;
@@ -259,11 +263,11 @@ Controller::subscription_callback(const void* msgin)
 
   // TODO Check if message values are actually filled.
   if (current_op_mode == OP_VELOCITY) {
-    handle_velocity_command(ids, velocities);
+    handle_velocity_command(joint_names, velocities);
     return;
   }
   if (current_op_mode == OP_POSITION) {
-    handle_position_command(ids, positions);
+    handle_position_command(joint_names, positions);
     return;
   }
   if (current_op_mode == OP_EXTENDED_POSITION) {
@@ -276,7 +280,7 @@ Controller::subscription_callback(const void* msgin)
     for (uint8_t index = 0; index < NUM_MOTORS; ++index) {
       const auto cur = static_cast<float>(currents.data[index]);
       dxl.setGoalPWM(
-        extract_id_from_string_sequence(ids, index), cur, UNIT_PERCENT);
+        extract_id_from_string_sequence(joint_names, index), cur, UNIT_PERCENT);
     }
   }
 }
@@ -303,16 +307,14 @@ Controller::service_callback(const void* req, void* res)
 void
 Controller::set_state_values(const uint8_t id)
 {
+  const auto frame_id = "base_link";
+  const auto name = id == PAN_ID ? "pan_joint" : "tilt_joint";
   const int index = id == PAN_ID ? 0 : 1;
 
-  const auto frame_id = "base_link";
-
   rosidl_runtime_c__String__assign(&state_msg.header.frame_id, frame_id);
-
-  char buffer[4];
-  snprintf(buffer, sizeof(buffer), "%u", id);
-
-  rosidl_runtime_c__String__assign(&state_msg.name.data[index], buffer);
+  rosidl_runtime_c__String__assign(&state_msg.name.data[index], name);
+  state_msg.header.stamp.sec = 0;
+  state_msg.header.stamp.nanosec = 0;
 
   const float pos = dxl.getPresentPosition(id, UNIT_DEGREE);
   state_msg.position.data[index] = convert_to_radians(pos);
