@@ -7,10 +7,10 @@
 #include <rclc/executor.h>
 #include <rclc/rclc.h>
 
+#include <dxl_msgs/msg/dynamixel_cmd.h>
 #include <dxl_msgs/srv/op_mode.h>
 #include <rcl_interfaces/msg/log.h>
 #include <sensor_msgs/msg/joint_state.h>
-#include <trajectory_msgs/msg/joint_trajectory.h>
 
 #include <Dynamixel2Arduino.h>
 #include <DynamixelShield.h>
@@ -46,7 +46,7 @@ struct MotorLimits
 };
 
 typedef std::map<uint8_t, MotorLimits> LimitsMap;
-typedef trajectory_msgs__msg__JointTrajectory DynamixelCmdMsg;
+typedef dxl_msgs__msg__DynamixelCmd DynamixelCmdMsg;
 typedef sensor_msgs__msg__JointState DynamixelStateMsg;
 typedef dxl_msgs__srv__OpMode_Response OpModeResponse;
 typedef dxl_msgs__srv__OpMode_Request OpModeRequest;
@@ -73,11 +73,11 @@ public:
   static bool is_limit_exceeded(uint8_t id, float vel);
   static void stop_if_limits_exceeded();
   static void handle_velocity_command(
-    const rosidl_runtime_c__String__Sequence& joint_names,
-    const rosidl_runtime_c__double__Sequence& velocities);
+    const rosidl_runtime_c__uint8__Sequence& ids,
+    const rosidl_runtime_c__float32__Sequence& velocities);
   static void handle_position_command(
-    const rosidl_runtime_c__String__Sequence& joint_names,
-    const rosidl_runtime_c__double__Sequence& positions);
+    const rosidl_runtime_c__uint8__Sequence& ids,
+    const rosidl_runtime_c__float32__Sequence& positions);
   static void timer_callback(const rcl_timer_t* timer, int64_t last_call_time);
   static void subscription_callback(const void* msgin);
   static void service_callback(const void* req, void* res);

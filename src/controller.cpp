@@ -76,17 +76,17 @@ Controller::create_service()
 void
 Controller::subscriber_setup()
 {
-  // TODO Probably not needed
-  rosidl_runtime_c__String__Sequence__init(&cmd_msg.joint_names, NUM_MOTORS);
-  // rosidl_runtime_c__float32__Sequence__init(&cmd_msg.current, NUM_MOTORS);
-  // rosidl_runtime_c__float32__Sequence__init(&cmd_msg.position, NUM_MOTORS);
-  // rosidl_runtime_c__float32__Sequence__init(&cmd_msg.velocity, NUM_MOTORS);
+  // TODO Maybe not needed
+  rosidl_runtime_c__uint8__Sequence__init(&cmd_msg.id, NUM_MOTORS);
+  rosidl_runtime_c__float32__Sequence__init(&cmd_msg.current, NUM_MOTORS);
+  rosidl_runtime_c__float32__Sequence__init(&cmd_msg.position, NUM_MOTORS);
+  rosidl_runtime_c__float32__Sequence__init(&cmd_msg.velocity, NUM_MOTORS);
 
   RCCHECK(rclc_subscription_init_default(
     &subscriber,
     &node,
-    ROSIDL_GET_MSG_TYPE_SUPPORT(trajectory_msgs, msg, JointTrajectory),
-    "/ros2_pan_tilt_controller/joint_trajectory"));
+    ROSIDL_GET_MSG_TYPE_SUPPORT(dxl_msgs, msg, DynamixelCmd),
+    "/dynamixel_cmd"));
 }
 
 void
@@ -117,7 +117,7 @@ Controller::state_pub_setup() const
     &state_publisher,
     &node,
     ROSIDL_GET_MSG_TYPE_SUPPORT(sensor_msgs, msg, JointState),
-    "/joint_states"));
+    "/dynamixel_state"));
 }
 
 void
@@ -185,12 +185,12 @@ Controller::timer_callback(const rcl_timer_t* timer,
 
 void
 Controller::handle_velocity_command(
-  const rosidl_runtime_c__String__Sequence& joint_names,
-  const rosidl_runtime_c__double__Sequence& velocities)
+  const rosidl_runtime_c__uint8__Sequence& ids,
+  const rosidl_runtime_c__float32__Sequence& velocities)
 {
   for (size_t index = 0; index < NUM_MOTORS; ++index) {
-    const uint8_t id = extract_id_from_string_sequence(joint_names, index);
-    const auto vel = static_cast<float>(velocities.data[index]);
+    const uint8_t id = ids.data[index];
+    const float vel = velocities.data[index];
 
     if (is_limit_exceeded(id, vel)) {
       stop_motor(id);
@@ -227,24 +227,25 @@ Controller::extract_id_from_string_sequence(
 
 void
 Controller::handle_position_command(
-  const rosidl_runtime_c__String__Sequence& joint_names,
-  const rosidl_runtime_c__double__Sequence& positions)
+  const rosidl_runtime_c__uint8__Sequence& ids,
+  const rosidl_runtime_c__float32__Sequence& positions)
 {
   for (uint8_t index = 0; index < NUM_MOTORS; ++index) {
-    uint8_t id = extract_id_from_string_sequence(joint_names, index);
+    uint8_t id = ids.data[index];
     const double pos = positions.data[index];
 
-    auto pos_degrees = static_cast<float>(convert_to_degrees(pos));
+    const auto pos_degrees = static_cast<float>(convert_to_degrees(pos + M_PI));
+    auto offset_pos = static_cast<float>(pos_degrees);
 
     const MotorLimits limits_for_motor = motor_limits[id];
 
-    if (pos_degrees < limits_for_motor.lower) {
-      pos_degrees = limits_for_motor.lower;
-    } else if (pos_degrees > limits_for_motor.upper) {
-      pos_degrees = limits_for_motor.upper;
+    if (offset_pos < limits_for_motor.lower) {
+      offset_pos = limits_for_motor.lower;
+    } else if (offset_pos > limits_for_motor.upper) {
+      offset_pos = limits_for_motor.upper;
     }
 
-    dxl.setGoalPosition(id, pos_degrees, UNIT_DEGREE);
+    dxl.setGoalPosition(id, offset_pos, UNIT_DEGREE);
   }
 }
 
@@ -252,22 +253,19 @@ void
 Controller::subscription_callback(const void* msgin)
 {
   const auto* cmd_msg = static_cast<const DynamixelCmdMsg*>(msgin);
-  const rosidl_runtime_c__String__Sequence joint_names = cmd_msg->joint_names;
+  const rosidl_runtime_c__uint8__Sequence ids = cmd_msg->id;
 
-  const rosidl_runtime_c__double__Sequence currents =
-    cmd_msg->points.data[0].effort;
-  const rosidl_runtime_c__double__Sequence positions =
-    cmd_msg->points.data[0].positions;
-  const rosidl_runtime_c__double__Sequence velocities =
-    cmd_msg->points.data[0].velocities;
+  const rosidl_runtime_c__float__Sequence currents = cmd_msg->current;
+  const rosidl_runtime_c__float__Sequence positions = cmd_msg->position;
+  const rosidl_runtime_c__float__Sequence velocities = cmd_msg->velocity;
 
   // TODO Check if message values are actually filled.
   if (current_op_mode == OP_VELOCITY) {
-    handle_velocity_command(joint_names, velocities);
+    handle_velocity_command(ids, velocities);
     return;
   }
   if (current_op_mode == OP_POSITION) {
-    handle_position_command(joint_names, positions);
+    handle_position_command(ids, positions);
     return;
   }
   if (current_op_mode == OP_EXTENDED_POSITION) {
@@ -278,9 +276,7 @@ Controller::subscription_callback(const void* msgin)
   }
   if (current_op_mode == OP_PWM) {
     for (uint8_t index = 0; index < NUM_MOTORS; ++index) {
-      const auto cur = static_cast<float>(currents.data[index]);
-      dxl.setGoalPWM(
-        extract_id_from_string_sequence(joint_names, index), cur, UNIT_PERCENT);
+      dxl.setGoalPWM(ids.data[index], currents.data[index], UNIT_PERCENT);
     }
   }
 }
@@ -317,7 +313,8 @@ Controller::set_state_values(const uint8_t id)
   state_msg.header.stamp.nanosec = 0;
 
   const float pos = dxl.getPresentPosition(id, UNIT_DEGREE);
-  state_msg.position.data[index] = convert_to_radians(pos);
+  const double pos_in_rads = convert_to_radians(pos);
+  state_msg.position.data[index] = pos_in_rads - M_PI;
   // TODO Which unit does MoveIt expect?
   state_msg.velocity.data[index] = dxl.getPresentVelocity(id, UNIT_RPM);
 }
