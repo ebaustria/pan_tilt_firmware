@@ -30,6 +30,7 @@ setup()
   controller.init_executor();
   Controller::dxl_setup();
   Controller::init_led();
+  RCSOFTCHECK(rmw_uros_sync_session(1000));
 }
 
 void

@@ -126,7 +126,7 @@ Controller::create_timer()
   RCCHECK(rclc_timer_init_default(
     &timer,
     &support,
-    RCL_MS_TO_NS(300),
+    RCL_MS_TO_NS(100),
     reinterpret_cast<rcl_timer_callback_t>(&Controller::timer_callback)));
 }
 
